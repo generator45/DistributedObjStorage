@@ -8,12 +8,17 @@
 # at CONTROLLER_URL; the controller records the worker's container IP and
 # talks to each container directly. Docker's service-name load balancing is
 # never involved.
+#
+# Images are named for Docker Hub: ${DOCKERHUB_USER}/dos-<service>:${IMAGE_TAG}.
+# Set both in .env (see .env.example) or the shell; scripts/images.sh builds
+# and pushes them. `docker compose pull && docker compose up -d` deploys the
+# pushed images without building.
 services:
   controller:
     build:
       context: .
       dockerfile: controller/Dockerfile
-    image: dos-controller:latest
+    image: ${DOCKERHUB_USER:-local}/dos-controller:${IMAGE_TAG:-latest}
     container_name: controller
     environment:
       PORT: "8080"
@@ -36,7 +41,7 @@ services:
     build:
       context: .
       dockerfile: worker/Dockerfile
-    image: dos-worker:latest
+    image: ${DOCKERHUB_USER:-local}/dos-worker:${IMAGE_TAG:-latest}
     # No container_name: replicas are named <project>-worker-<n>.
     scale: 4
     environment:
@@ -51,9 +56,25 @@ services:
     # Host ports for direct debugging (Postman worker collection); see the
     # mapping with `docker compose port --index <n> worker 8080`.
     ports:
-      - "8081-8099:8080"
+      - "18081-18099:8080"
     volumes:
       - worker-data:/data
+    depends_on:
+      controller:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Web GUI (nginx). Open http://localhost:3000; it forwards /api, /dashboard
+  # and /healthz to the controller.
+  client:
+    build:
+      context: client
+    image: ${DOCKERHUB_USER:-local}/dos-client:${IMAGE_TAG:-latest}
+    container_name: client
+    environment:
+      CONTROLLER_URL: http://controller:8080
+    ports:
+      - "3000:80"
     depends_on:
       controller:
         condition: service_healthy

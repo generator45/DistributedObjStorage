@@ -1,0 +1,17 @@
+# Public URL for the GitHub webhook. Jenkins itself runs on this machine as a
+# system service at http://localhost:8081; GitHub can't reach that, so this
+# Cloudflare "quick tunnel" gives it a random https://*.trycloudflare.com URL
+# that forwards to it. No account needed; the URL changes on every restart.
+#
+#   cd jenkins
+#   docker compose up -d
+#   docker compose logs tunnel | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com'
+#   docker compose down        # stop exposing Jenkins when not needed
+services:
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: jenkins-tunnel
+    # Host networking so "localhost:8081" is the host's Jenkins.
+    network_mode: host
+    command: tunnel --no-autoupdate --url http://localhost:8081
+    restart: unless-stopped

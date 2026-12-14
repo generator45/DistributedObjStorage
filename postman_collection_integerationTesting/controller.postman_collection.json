@@ -568,11 +568,11 @@
     },
     {
       "name": "Inspect a worker directly",
-      "description": "Workers publish port 8080 on host ports 8081-8099. Find one with `docker compose port --index 1 worker 8080` and set the folder variable workerUrl to it.",
+      "description": "Workers publish port 8080 on host ports 18081-18099. Find one with `docker compose port --index 1 worker 8080` and set the folder variable workerUrl to it.",
       "variable": [
         {
           "key": "workerUrl",
-          "value": "http://localhost:8081"
+          "value": "http://localhost:18081"
         }
       ],
       "item": [

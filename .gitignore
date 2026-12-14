@@ -41,3 +41,7 @@ controller/data/
 
 # learning folder
 learn/
+
+# Locally built Go binaries
+controller/controller
+worker/worker

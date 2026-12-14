@@ -38,6 +38,20 @@ curl -s -o /dev/null -w "%{http_code}\n" -X DELETE localhost:8080/api/v1/objects
 docker compose down        # data survives; add -v to also delete the volumes
 ```
 
+### Web GUI and Docker Hub images
+
+`docker compose up -d --build` also starts the web GUI on http://localhost:3000 (nginx serving the React build and forwarding `/api`, `/dashboard` and `/healthz` to the controller).
+
+Images are named `${DOCKERHUB_USER}/dos-{controller,worker,client}:${IMAGE_TAG}`. Copy `.env.example` to `.env` and set your Docker Hub user, then:
+
+```sh
+docker login                 # once
+scripts/images.sh build      # build all three, tagged with the git SHA and :latest
+scripts/images.sh push       # build and push both tags to Docker Hub
+```
+
+Jenkins does the same on every push to GitHub (test → build → push → deploy); see [docs/ci-jenkins.md](docs/ci-jenkins.md).
+
 ### Demo: metadata
 
 ```sh
@@ -309,7 +323,7 @@ All errors are JSON:
 
 ### Talking to one worker directly (bash)
 
-Workers publish their port on a host port from the range 8081-8099. Find a worker's port with `docker compose port --index 1 worker 8080`.
+Workers publish their port on a host port from the range 18081-18099. Find a worker's port with `docker compose port --index 1 worker 8080`.
 
 ```sh
 W=http://$(docker compose port --index 1 worker 8080)
@@ -366,8 +380,8 @@ Run locally without Docker (two terminals plus one per worker). Use at least 2 w
 
 ```sh
 cd controller && PORT=8080 DATA_DIR=./data go run ./cmd/controller
-cd worker && PORT=8081 DATA_DIR=./data1 CONTROLLER_URL=http://localhost:8080 go run ./cmd/worker
-cd worker && PORT=8082 DATA_DIR=./data2 CONTROLLER_URL=http://localhost:8080 go run ./cmd/worker
+cd worker && PORT=18081 DATA_DIR=./data1 CONTROLLER_URL=http://localhost:8080 go run ./cmd/worker
+cd worker && PORT=18082 DATA_DIR=./data2 CONTROLLER_URL=http://localhost:8080 go run ./cmd/worker
 ```
 
 Docker:

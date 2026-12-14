@@ -2,7 +2,7 @@
   "info": {
     "name": "DOS Worker API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Worker chunk API (phase 3). Workers publish port 8080 on host ports 8081-8099; find one with `docker compose port --index 1 worker 8080` and set baseUrl. Workers store no checksums: GET returns the bytes as stored, without X-Chunk-Checksum. Chunks PUT here belong to no object, so the controller marks them ORPHAN."
+    "description": "Worker chunk API (phase 3). Workers publish port 8080 on host ports 18081-18099; find one with `docker compose port --index 1 worker 8080` and set baseUrl. Workers store no checksums: GET returns the bytes as stored, without X-Chunk-Checksum. Chunks PUT here belong to no object, so the controller marks them ORPHAN."
   },
   "item": [
     {
@@ -645,7 +645,7 @@
   "variable": [
     {
       "key": "baseUrl",
-      "value": "http://localhost:8081"
+      "value": "http://localhost:18081"
     }
   ]
 }
