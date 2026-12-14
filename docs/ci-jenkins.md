@@ -5,8 +5,9 @@ Every `git push` to GitHub triggers Jenkins through a webhook. The pipeline ([Je
 1. **Checkout** the pushed commit. The image tag is the short git SHA.
 2. **Test**, in parallel: `go vet` + `go test -race` for the controller and the worker, `npm ci && npm run build` for the client. Each runs in a throwaway `golang` / `node` container (`ci/in-go.sh`, `ci/in-node.sh`), so the Jenkins machine needs only Docker.
 3. **Build images**: `scripts/images.sh build` → `jayeshpandit/dos-{controller,worker,client}:<sha>` and `:latest`.
-4. **Push to Docker Hub**: logs in with the `dockerhub` Jenkins credential, then pushes both tags.
-5. **Deploy (Ansible)**: `ansible-playbook ansible/deploy.yml -e image_tag=<sha>` deploys the build to Kubernetes (minikube), waits for the rollouts, and smoke-tests it (health, GUI, upload/download/delete). See [ansible.md](ansible.md). **Build with Parameters** can pick `DEPLOY_TARGET=compose` instead.
+4. **Secrets from Vault**: AppRole login (credential `vault-approle`), giving a 20-minute read-only token; fetches the kubeconfig. See [vault.md](vault.md).
+5. **Push to Docker Hub**: logs in with the token from Vault, then pushes both tags.
+6. **Deploy (Ansible)**: `ansible-playbook ansible/deploy.yml -e image_tag=<sha>` deploys the build to Kubernetes (minikube), waits for the rollouts, and smoke-tests it (health, GUI, upload/download/delete). See [ansible.md](ansible.md). **Build with Parameters** can pick `DEPLOY_TARGET=compose` instead.
 
 ```
 git push ──► GitHub ──webhook──► tunnel ──► Jenkins ──► test ──► build ──► Docker Hub ──► Ansible ──► Kubernetes ──► smoke test
@@ -25,14 +26,15 @@ Jenkins is the system service already installed on this machine, at **http://loc
 
 ## One-time setup
 
-### 1. Docker Hub credential
+### 1. Secrets (Vault)
 
-1. On Docker Hub: **Account settings → Personal access tokens → Generate** (Read & Write).
-2. In Jenkins (http://localhost:8081): **Manage Jenkins → Credentials → System → Global credentials → Add Credentials**
-   - Kind: *Username with password*
-   - Username: `jayeshpandit`
-   - Password: the access token
-   - ID: `dockerhub` (must match `DOCKERHUB_CREDENTIALS` in the Jenkinsfile)
+The Docker Hub token and the minikube kubeconfig are kept in HashiCorp Vault, not in Jenkins. Set Vault up first: see [vault.md](vault.md) (`scripts/install-vault.sh`, then `ansible-playbook vault.yml`). Then add the one credential Jenkins needs, the AppRole login for Vault, from `~/.vault-jenkins-approle`:
+
+In Jenkins (http://localhost:8081): **Manage Jenkins → Credentials → System → Global credentials → Add Credentials**
+- Kind: *Username with password*
+- Username: the `role_id`
+- Password: the `secret_id`
+- ID: `vault-approle` (must match `VAULT_APPROLE_CREDENTIALS` in the Jenkinsfile)
 
 ### 2. Pipeline job
 
@@ -48,16 +50,11 @@ Jenkins is the system service already installed on this machine, at **http://loc
 
 ### 3. Kubernetes access for the deploy
 
-The Deploy stage needs a kubeconfig for minikube. Create a self-contained one (certificates embedded, readable only by you):
+The Deploy stage gets a kubeconfig for minikube from Vault (`secret/cicd/minikube`, stored by `vault.yml` from `~/jenkins-minikube.kubeconfig`). Create that file once:
 
 ```sh
 (umask 077; kubectl config view --flatten --minify --context minikube > ~/jenkins-minikube.kubeconfig)
 ```
-
-In Jenkins: **Manage Jenkins → Credentials → System → Global credentials → Add Credentials**
-- Kind: *Secret file*
-- File: `~/jenkins-minikube.kubeconfig`
-- ID: `minikube-kubeconfig`
 
 kubectl on this machine is a snap. If the Deploy stage fails with an error about home directories outside `/home` (Jenkins' home is `/var/lib/jenkins`), run once: `sudo snap set system homedirs=/var/lib`.
 
@@ -91,6 +88,7 @@ The quick-tunnel URL changes whenever the tunnel container restarts. When that h
 ## Troubleshooting
 
 - **`permission denied ... docker.sock`**: the `jenkins` user isn't in the `docker` group. Run `sudo usermod -aG docker jenkins && sudo systemctl restart jenkins`.
-- **Push stage: `unauthorized`**: the `dockerhub` credential is wrong, or the token lacks write access.
+- **Secrets from Vault fails**: Vault is sealed (after a reboot). Run `cd ansible && ansible-playbook vault.yml`.
+- **Push stage: `unauthorized`**: the Docker Hub token in Vault is wrong or lacks write access. Rotate it: re-run `vault.yml` and paste a new token.
 - **Webhook shows an error / no build**: the tunnel URL changed, or the trailing `/github-webhook/` is missing.
 - **Ports**: Jenkins 8081, controller 8080, GUI 3000, workers 18081–18099.
