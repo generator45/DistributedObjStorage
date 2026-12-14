@@ -24,13 +24,16 @@ pipeline {
 
     environment {
         DOCKERHUB_USER = 'jayeshpandit'
-        // Jenkins credential (Username with password: Docker Hub user + access token).
-        DOCKERHUB_CREDENTIALS = 'dockerhub'
+        // Secrets live in HashiCorp Vault (docs/vault.md). Jenkins only holds
+        // the AppRole login for it: credential "vault-approle" (Username with
+        // password: role_id / secret_id). Each build gets a 20-minute,
+        // read-only token for secret/cicd/* and revokes it at the end.
+        VAULT_ADDR = 'http://127.0.0.1:8200'
+        VAULT_APPROLE_CREDENTIALS = 'vault-approle'
+        VAULT_SECRETS_DIR = "${WORKSPACE}/.vault"
         // Same project name as a manual `docker compose up` in the repo root,
         // so the deploy reuses the existing volumes and containers.
         COMPOSE_PROJECT_NAME = 'distributedobjstorage'
-        // Jenkins credential (Secret file): kubeconfig for the minikube cluster.
-        KUBECONFIG_CREDENTIALS = 'minikube-kubeconfig'
         ANSIBLE_FORCE_COLOR = 'false'
         // A Docker client config private to this build: pulls are anonymous
         // (a stale login in ~/.docker of the jenkins user can't break them),
@@ -74,16 +77,24 @@ pipeline {
             }
         }
 
+        stage('Secrets from Vault') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: env.VAULT_APPROLE_CREDENTIALS,
+                                                  usernameVariable: 'VAULT_ROLE_ID',
+                                                  passwordVariable: 'VAULT_SECRET_ID')]) {
+                    sh 'ci/vault.sh login'
+                }
+                sh 'ci/vault.sh kubeconfig "$VAULT_SECRETS_DIR/kubeconfig"'
+            }
+        }
+
         stage('Push to Docker Hub') {
             steps {
-                withCredentials([usernamePassword(credentialsId: env.DOCKERHUB_CREDENTIALS,
-                                                  usernameVariable: 'DH_USER',
-                                                  passwordVariable: 'DH_TOKEN')]) {
-                    sh '''
-                        echo "$DH_TOKEN" | docker login -u "$DH_USER" --password-stdin
-                        SKIP_BUILD=1 scripts/images.sh push
-                    '''
-                }
+                // Docker Hub username and token come from Vault (secret/cicd/dockerhub).
+                sh '''
+                    ci/vault.sh docker-login
+                    SKIP_BUILD=1 scripts/images.sh push
+                '''
             }
             post {
                 always {
@@ -97,7 +108,8 @@ pipeline {
         stage('Deploy (Ansible)') {
             steps {
                 // kubectl is a snap on this machine: add /snap/bin to PATH.
-                withCredentials([file(credentialsId: env.KUBECONFIG_CREDENTIALS, variable: 'KUBECONFIG')]) {
+                // The kubeconfig came from Vault (secret/cicd/minikube).
+                withEnv(["KUBECONFIG=${env.VAULT_SECRETS_DIR}/kubeconfig"]) {
                     withEnv(['PATH+SNAP=/snap/bin']) {
                         dir('ansible') {
                             // The parameter is unset on the very first build after it was added.
@@ -111,6 +123,8 @@ pipeline {
 
     post {
         always {
+            // Revoke this build's Vault token and delete the fetched secrets.
+            sh 'ci/vault.sh revoke || true'
             // The Go/npm caches live outside the workspace.
             cleanWs(deleteDirs: true, notFailBuild: true)
         }

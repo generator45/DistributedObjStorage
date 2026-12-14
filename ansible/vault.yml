@@ -1,0 +1,14 @@
+# Set up HashiCorp Vault for the CI/CD secrets (after installing the vault
+# package; see docs/vault.md). Re-run after a reboot to unseal Vault.
+#
+#   cd ansible && ansible-playbook vault.yml
+- name: Vault for CI/CD secrets
+  hosts: deploy
+  gather_facts: false
+  vars_prompt:
+    - name: dockerhub_token
+      prompt: "Docker Hub access token to store in Vault (Enter to keep the stored one)"
+      private: true
+      default: ""
+  roles:
+    - role: vault_config

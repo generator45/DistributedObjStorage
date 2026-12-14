@@ -1,0 +1,8 @@
+vault_addr: http://127.0.0.1:8200
+# Written once at `vault operator init`, mode 0600. Holds the unseal key and
+# the root token: keep it safe, never commit it.
+vault_init_file: "{{ lookup('ansible.builtin.env', 'HOME') }}/.vault-init.json"
+# AppRole login for Jenkins (role_id + secret_id), mode 0600.
+vault_approle_file: "{{ lookup('ansible.builtin.env', 'HOME') }}/.vault-jenkins-approle"
+vault_kubeconfig_src: "{{ lookup('ansible.builtin.env', 'HOME') }}/jenkins-minikube.kubeconfig"
+dockerhub_user: jayeshpandit

@@ -9,6 +9,7 @@ ansible/
 ├── group_vars/all.yml          deploy_target, dockerhub_user, image_tag, kubectl
 ├── deploy.yml                  every build: preflight → k8s_app | compose_app → smoke_test
 ├── logging.yml                 once: preflight → elk → log_shipping (see elk.md)
+├── vault.yml                   once / after reboot: vault_config (see vault.md)
 └── roles/
     ├── preflight/              kubectl works and reaches the cluster; metrics-server present
     ├── k8s_app/                pin image tags, kubectl apply -k, wait for rollouts, verify tags
@@ -17,7 +18,8 @@ ansible/
     ├── compose_app/            alternative target: docker compose pull + up
     ├── smoke_test/             /healthz, GUI page, upload → download → compare → delete
     ├── elk/                    ELK containers, index template, Kibana dashboard import
-    └── log_shipping/           Filebeat DaemonSet, check that logs reach Elasticsearch
+    ├── log_shipping/           Filebeat DaemonSet, check that logs reach Elasticsearch
+    └── vault_config/           init/unseal Vault, KV + policy + AppRole for Jenkins, store CI/CD secrets
 ```
 
 ## What a deploy does
@@ -49,10 +51,10 @@ Rolling back is just deploying an older tag (`-e image_tag=<old sha>`). In Jenki
 
 ## Jenkins access to the cluster
 
-The `jenkins` user can't read your `~/.kube`, so Jenkins gets its own self-contained kubeconfig (certificates embedded) as a **Secret file** credential with the ID `minikube-kubeconfig`. Create the file with:
+The `jenkins` user can't read your `~/.kube`, so Jenkins gets its own self-contained kubeconfig (certificates embedded). It's stored in Vault (`secret/cicd/minikube`, see [vault.md](vault.md)), and the pipeline fetches it for each build. Create the file with:
 
 ```sh
 (umask 077; kubectl config view --flatten --minify --context minikube > ~/jenkins-minikube.kubeconfig)
 ```
 
-Then upload it in Jenkins. See [ci-jenkins.md](ci-jenkins.md#3-kubernetes-access-for-the-deploy). If minikube is ever deleted and recreated, its certificates change: create the file again and replace the credential's file.
+`ansible-playbook vault.yml` stores it in Vault. If minikube is ever deleted and recreated, its certificates change: create the file again and re-run `vault.yml`.
