@@ -1,0 +1,22 @@
+# kubectl apply -k k8s/
+# The image tags below are what gets deployed. CI changes them per build:
+#   cd k8s && kustomize edit set image jayeshpandit/dos-client=jayeshpandit/dos-client:<tag>
+# or, without editing files, the Ansible deploy role overrides them.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: dos
+resources:
+  - namespace.yaml
+  - controller.yaml
+  - worker.yaml
+  - client.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: distributed-object-store
+images:
+  - name: jayeshpandit/dos-controller
+    newTag: 178299d
+  - name: jayeshpandit/dos-worker
+    newTag: 178299d
+  - name: jayeshpandit/dos-client
+    newTag: 178299d

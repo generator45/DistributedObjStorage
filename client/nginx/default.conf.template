@@ -7,8 +7,17 @@ server {
     # buffering of the request body on disk.
     client_max_body_size 0;
 
+    # Look the controller up per request (cached 10 s) instead of once at
+    # start-up: nginx then starts even before DNS/the controller is up, and
+    # follows the controller to a new IP after it is recreated. The resolver
+    # is the container's own (NGINX_ENTRYPOINT_LOCAL_RESOLVERS in the
+    # Dockerfile). This resolver ignores search domains, so in Kubernetes
+    # CONTROLLER_URL must be the full name (controller.<ns>.svc.cluster.local).
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+    set $controller ${CONTROLLER_URL};
+
     location ~ ^/(api|dashboard|healthz)(/|$) {
-        proxy_pass ${CONTROLLER_URL};
+        proxy_pass $controller;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;

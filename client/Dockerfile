@@ -13,7 +13,8 @@ RUN npm run build
 FROM nginx:1.27-alpine
 # The nginx image renders /etc/nginx/templates/*.template with envsubst at
 # start-up, so CONTROLLER_URL can differ between Compose and Kubernetes.
-ENV CONTROLLER_URL=http://controller:8080
+ENV CONTROLLER_URL=http://controller:8080 \
+    NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80

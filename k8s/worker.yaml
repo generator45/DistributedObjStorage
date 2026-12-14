@@ -1,0 +1,92 @@
+# Storage workers. A StatefulSet gives every worker its own persistent volume
+# (data-worker-0, data-worker-1, ...) that follows it across restarts and
+# reschedules. Workers register themselves with the controller, which talks to
+# each pod directly by its IP. Rolling updates replace one worker at a time
+# (and wait minReadySeconds between them), so with replication factor 2 every
+# chunk always has a reachable copy.
+apiVersion: v1
+kind: Service
+metadata:
+  name: worker
+  labels:
+    app: worker
+spec:
+  clusterIP: None # headless: stable DNS names worker-0.worker, ...
+  selector:
+    app: worker
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: worker
+  labels:
+    app: worker
+spec:
+  serviceName: worker
+  replicas: 4
+  podManagementPolicy: Parallel
+  updateStrategy:
+    type: RollingUpdate
+  # A replaced worker must stay ready this long before the next one is
+  # replaced: time to register with the controller and have its chunks
+  # re-attached, so the two copies of a chunk are never both unreachable.
+  minReadySeconds: 15
+  selector:
+    matchLabels:
+      app: worker
+  template:
+    metadata:
+      labels:
+        app: worker
+    spec:
+      securityContext:
+        fsGroup: 101
+      terminationGracePeriodSeconds: 15
+      containers:
+        - name: worker
+          image: jayeshpandit/dos-worker
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: PORT
+              value: "8080"
+            - name: DATA_DIR
+              value: /data
+            - name: CONTROLLER_URL
+              value: http://controller:8080
+            - name: ANNOUNCE_INTERVAL
+              value: 10s
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 2Gi
