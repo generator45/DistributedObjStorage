@@ -1,0 +1,29 @@
+# Deploy one build of the distributed object store and prove it works.
+#
+#   cd ansible
+#   ansible-playbook deploy.yml -e image_tag=<tag>                         # Kubernetes
+#   ansible-playbook deploy.yml -e image_tag=<tag> -e deploy_target=compose
+#
+# Roles:
+#   preflight    - tools present, target reachable
+#   k8s_app      - apply k8s/ with the build's image tags, wait for rollouts
+#   compose_app  - pull the images and (re)start the Compose stack
+#   smoke_test   - health check, GUI, then upload/download/delete an object
+- name: Deploy the distributed object store
+  hosts: deploy
+  gather_facts: false
+
+  pre_tasks:
+    - name: Check the deploy target
+      ansible.builtin.assert:
+        that: deploy_target in ['k8s', 'compose']
+        fail_msg: "deploy_target must be k8s or compose, not {{ deploy_target }}"
+        quiet: true
+
+  roles:
+    - role: preflight
+    - role: k8s_app
+      when: deploy_target == 'k8s'
+    - role: compose_app
+      when: deploy_target == 'compose'
+    - role: smoke_test

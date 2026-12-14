@@ -1,0 +1,2 @@
+smoke_retries: 30
+smoke_delay: 3

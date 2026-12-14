@@ -1,0 +1,15 @@
+# Shared settings for every role. Override on the command line, e.g.
+#   ansible-playbook deploy.yml -e image_tag=96fb8a1 -e deploy_target=compose
+
+# Where to deploy: "k8s" (minikube) or "compose" (Docker Compose on this host).
+deploy_target: k8s
+
+dockerhub_user: jayeshpandit
+# Image tag to deploy; Jenkins passes the short git SHA of the build.
+image_tag: latest
+
+repo_root: "{{ playbook_dir }}/.."
+
+# kubectl command. Jenkins adds /snap/bin to PATH; set this to a full path
+# if kubectl lives elsewhere (e.g. -e kubectl=/usr/local/bin/kubectl).
+kubectl: kubectl

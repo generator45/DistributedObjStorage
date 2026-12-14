@@ -1,0 +1,40 @@
+- name: Kubernetes - kubectl can reach the cluster
+  when: deploy_target == 'k8s'
+  block:
+    - name: kubectl runs
+      ansible.builtin.command: >-
+        {{ kubectl }} version --client
+      register: kubectl_version
+      changed_when: false
+      failed_when: false
+
+    - name: Explain a missing or blocked kubectl
+      ansible.builtin.fail:
+        msg: >-
+          '{{ kubectl }}' did not run: {{ kubectl_version.stderr | default(kubectl_version.msg | default('')) }}.
+          If it is the snap and the error mentions home directories outside /home, run once:
+          sudo snap set system homedirs=/var/lib
+      when: kubectl_version.rc | default(1) != 0
+
+    - name: Read the cluster's nodes
+      ansible.builtin.command: >-
+        {{ kubectl }} get nodes -o name
+      register: nodes
+      changed_when: false
+
+    - name: Metrics API is available (needed by the HPAs)
+      ansible.builtin.command: >-
+        {{ kubectl }} get apiservice v1beta1.metrics.k8s.io -o jsonpath={.status.conditions[0].status}
+      register: metrics_api
+      changed_when: false
+      failed_when: false
+
+    - name: Warn if metrics-server is missing
+      ansible.builtin.debug:
+        msg: "metrics-server is not ready; the HPAs won't scale. Run: minikube addons enable metrics-server"
+      when: metrics_api.stdout != 'True'
+
+- name: Compose - Docker engine is reachable
+  ansible.builtin.command: docker info --format {{ '{{' }}.ServerVersion{{ '}}' }}
+  changed_when: false
+  when: deploy_target == 'compose'

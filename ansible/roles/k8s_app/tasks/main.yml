@@ -1,0 +1,63 @@
+- name: Create the overlay directory
+  ansible.builtin.file:
+    path: "{{ k8s_overlay_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Write the overlay that pins the images to {{ image_tag }}
+  ansible.builtin.template:
+    src: kustomization.yaml.j2
+    dest: "{{ k8s_overlay_dir }}/kustomization.yaml"
+    mode: "0644"
+
+- name: Apply the manifests
+  ansible.builtin.command: >-
+    {{ kubectl }} apply -k {{ k8s_overlay_dir }}
+  register: apply
+  changed_when: apply.stdout is search(' (created|configured)')
+
+- name: Show what changed
+  ansible.builtin.debug:
+    msg: "{{ apply.stdout_lines | reject('search', 'unchanged') | list }}"
+
+- name: Wait for each rollout (workers go one at a time)
+  ansible.builtin.command: >-
+    {{ kubectl }} -n {{ k8s_namespace }} rollout status {{ item }} --timeout={{ k8s_rollout_timeout }}
+  loop: "{{ k8s_rollouts }}"
+  changed_when: false
+
+- name: Read the images now running
+  ansible.builtin.command:
+    argv:
+      - "{{ kubectl }}"
+      - -n
+      - "{{ k8s_namespace }}"
+      - get
+      - deployment/controller
+      - statefulset/worker
+      - deployment/client
+      - -o
+      - jsonpath={range .items[*]}{.spec.template.spec.containers[0].image}{"\n"}{end}
+  register: running_images
+  changed_when: false
+
+- name: Every component runs tag {{ image_tag }}
+  ansible.builtin.assert:
+    that: running_images.stdout_lines | select('search', ':' ~ image_tag ~ '$') | list | length == 3
+    fail_msg: "Expected tag {{ image_tag }}, found {{ running_images.stdout_lines }}"
+    success_msg: "{{ running_images.stdout_lines }}"
+
+- name: Find the node's IP for the GUI's NodePort
+  ansible.builtin.command:
+    argv:
+      - "{{ kubectl }}"
+      - get
+      - nodes
+      - -o
+      - jsonpath={.items[0].status.addresses[?(@.type=="InternalIP")].address}
+  register: node_ip
+  changed_when: false
+
+- name: GUI URL for the smoke test
+  ansible.builtin.set_fact:
+    app_url: "http://{{ node_ip.stdout }}:{{ k8s_client_nodeport }}"

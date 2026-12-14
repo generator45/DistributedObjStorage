@@ -1,11 +1,18 @@
 // CI/CD pipeline: every push to GitHub (webhook -> "GitHub hook trigger for
 // GITScm polling") tests the code, builds the three images, pushes them to
-// Docker Hub and redeploys the stack. See docs/ci-jenkins.md for the setup.
+// Docker Hub, and deploys the build with Ansible (to Kubernetes by default),
+// which also smoke-tests it. See docs/ci-jenkins.md and docs/ansible.md.
 pipeline {
     agent any
 
     triggers {
         githubPush()
+    }
+
+    parameters {
+        // Webhook-triggered builds use the default (first) choice.
+        choice(name: 'DEPLOY_TARGET', choices: ['k8s', 'compose'],
+               description: 'Where the Ansible deploy puts the build')
     }
 
     options {
@@ -22,6 +29,9 @@ pipeline {
         // Same project name as a manual `docker compose up` in the repo root,
         // so the deploy reuses the existing volumes and containers.
         COMPOSE_PROJECT_NAME = 'distributedobjstorage'
+        // Jenkins credential (Secret file): kubeconfig for the minikube cluster.
+        KUBECONFIG_CREDENTIALS = 'minikube-kubeconfig'
+        ANSIBLE_FORCE_COLOR = 'false'
         // A Docker client config private to this build: pulls are anonymous
         // (a stale login in ~/.docker of the jenkins user can't break them),
         // and the Docker Hub token never outlives the build.
@@ -82,31 +92,19 @@ pipeline {
             }
         }
 
-        // Interim deploy target: Docker Compose on this host, using the images
-        // just pushed. Replaced by Ansible + Kubernetes in the next steps.
-        stage('Deploy') {
+        // Ansible roles (ansible/): preflight -> k8s_app or compose_app ->
+        // smoke_test (health, GUI, upload/download/delete through the GUI).
+        stage('Deploy (Ansible)') {
             steps {
-                sh '''
-                    docker compose pull
-                    docker compose up -d --no-build --remove-orphans
-                '''
-            }
-        }
-
-        stage('Smoke test') {
-            steps {
-                // Through nginx in the client container to the controller.
-                sh '''
-                    for i in $(seq 1 30); do
-                        if docker compose exec -T client wget -q -O - http://127.0.0.1/healthz; then
-                            echo; echo "deployment healthy: $IMAGE_TAG"; exit 0
-                        fi
-                        sleep 3
-                    done
-                    echo "deployment did not become healthy" >&2
-                    docker compose ps
-                    exit 1
-                '''
+                // kubectl is a snap on this machine: add /snap/bin to PATH.
+                withCredentials([file(credentialsId: env.KUBECONFIG_CREDENTIALS, variable: 'KUBECONFIG')]) {
+                    withEnv(['PATH+SNAP=/snap/bin']) {
+                        dir('ansible') {
+                            // The parameter is unset on the very first build after it was added.
+                            sh "ansible-playbook deploy.yml -e image_tag=${env.IMAGE_TAG} -e deploy_target=${params.DEPLOY_TARGET ?: 'k8s'}"
+                        }
+                    }
+                }
             }
         }
     }

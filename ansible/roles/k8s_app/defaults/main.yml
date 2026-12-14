@@ -1,0 +1,14 @@
+k8s_namespace: dos
+k8s_manifests: "{{ repo_root }}/k8s"
+# Overlay generated per deploy that sets the image tags (git-ignored).
+k8s_overlay_dir: "{{ repo_root }}/.deploy/k8s"
+k8s_rollout_timeout: 300s
+k8s_client_nodeport: 30080
+k8s_images:
+  - dos-controller
+  - dos-worker
+  - dos-client
+k8s_rollouts:
+  - deployment/controller
+  - statefulset/worker
+  - deployment/client

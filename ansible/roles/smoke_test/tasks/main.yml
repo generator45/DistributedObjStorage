@@ -1,0 +1,51 @@
+# Everything goes through the GUI's nginx, the same path a browser uses.
+- name: Controller is healthy (through the GUI at {{ app_url }})
+  ansible.builtin.uri:
+    url: "{{ app_url }}/healthz"
+    return_content: true
+  register: health
+  until: health.status == 200 and (health.json.status | default('')) == 'ok'
+  retries: "{{ smoke_retries }}"
+  delay: "{{ smoke_delay }}"
+
+- name: GUI page is served
+  ansible.builtin.uri:
+    url: "{{ app_url }}/"
+    return_content: true
+  register: gui
+  failed_when: gui.status != 200 or '<div id="root">' not in gui.content
+
+- name: Upload a test object
+  ansible.builtin.uri:
+    url: "{{ app_url }}/api/v1/objects"
+    method: POST
+    body_format: form-multipart
+    body:
+      file:
+        filename: smoke-{{ image_tag }}.txt
+        mime_type: text/plain
+        content: "smoke test for build {{ image_tag }}"
+    status_code: [200, 201]
+    return_content: true
+  register: upload
+  # A just-rolled worker may still be registering; retry briefly.
+  until: upload.status in [200, 201]
+  retries: 10
+  delay: 3
+
+- name: Download it back
+  ansible.builtin.uri:
+    url: "{{ app_url }}/api/v1/objects/{{ upload.json.object_id }}"
+    return_content: true
+  register: download
+  failed_when: download.content != "smoke test for build " ~ image_tag
+
+- name: Delete it
+  ansible.builtin.uri:
+    url: "{{ app_url }}/api/v1/objects/{{ upload.json.object_id }}"
+    method: DELETE
+    status_code: 204
+
+- name: Result
+  ansible.builtin.debug:
+    msg: "Build {{ image_tag }} is live at {{ app_url }} (health, GUI, upload/download/delete OK)"

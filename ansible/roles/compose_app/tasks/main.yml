@@ -1,0 +1,16 @@
+- name: Pull and (re)start the Compose stack with tag {{ image_tag }}
+  ansible.builtin.shell: |
+    docker compose pull --quiet
+    docker compose up -d --no-build --remove-orphans
+  args:
+    chdir: "{{ repo_root }}"
+  environment:
+    COMPOSE_PROJECT_NAME: "{{ compose_project }}"
+    DOCKERHUB_USER: "{{ dockerhub_user }}"
+    IMAGE_TAG: "{{ image_tag }}"
+  register: compose_up
+  changed_when: compose_up.stderr is search('(Recreated|Created|Started)')
+
+- name: GUI URL for the smoke test
+  ansible.builtin.set_fact:
+    app_url: "{{ compose_gui_url }}"

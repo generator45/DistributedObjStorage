@@ -6,11 +6,10 @@ Every `git push` to GitHub triggers Jenkins through a webhook. The pipeline ([Je
 2. **Test**, in parallel: `go vet` + `go test -race` for the controller and the worker, `npm ci && npm run build` for the client. Each runs in a throwaway `golang` / `node` container (`ci/in-go.sh`, `ci/in-node.sh`), so the Jenkins machine needs only Docker.
 3. **Build images**: `scripts/images.sh build` → `jayeshpandit/dos-{controller,worker,client}:<sha>` and `:latest`.
 4. **Push to Docker Hub**: logs in with the `dockerhub` Jenkins credential, then pushes both tags.
-5. **Deploy**: `docker compose pull && docker compose up -d` on this host, using the pushed images. (Interim target; Ansible + Kubernetes replace it in later steps.)
-6. **Smoke test**: waits until `/healthz` answers through the client's nginx.
+5. **Deploy (Ansible)**: `ansible-playbook ansible/deploy.yml -e image_tag=<sha>` deploys the build to Kubernetes (minikube), waits for the rollouts, and smoke-tests it (health, GUI, upload/download/delete). See [ansible.md](ansible.md). **Build with Parameters** can pick `DEPLOY_TARGET=compose` instead.
 
 ```
-git push ──► GitHub ──webhook──► tunnel ──► Jenkins ──► test ──► build ──► Docker Hub ──► deploy ──► smoke test
+git push ──► GitHub ──webhook──► tunnel ──► Jenkins ──► test ──► build ──► Docker Hub ──► Ansible ──► Kubernetes ──► smoke test
 ```
 
 ## Files
@@ -47,7 +46,22 @@ Jenkins is the system service already installed on this machine, at **http://loc
   - Script Path: `Jenkinsfile`
 - **Save**, then **Build Now** once. The first run also registers the trigger from the Jenkinsfile.
 
-### 3. GitHub webhook
+### 3. Kubernetes access for the deploy
+
+The Deploy stage needs a kubeconfig for minikube. Create a self-contained one (certificates embedded, readable only by you):
+
+```sh
+(umask 077; kubectl config view --flatten --minify --context minikube > ~/jenkins-minikube.kubeconfig)
+```
+
+In Jenkins: **Manage Jenkins → Credentials → System → Global credentials → Add Credentials**
+- Kind: *Secret file*
+- File: `~/jenkins-minikube.kubeconfig`
+- ID: `minikube-kubeconfig`
+
+kubectl on this machine is a snap. If the Deploy stage fails with an error about home directories outside `/home` (Jenkins' home is `/var/lib/jenkins`), run once: `sudo snap set system homedirs=/var/lib`.
+
+### 4. GitHub webhook
 
 GitHub needs a public URL to reach Jenkins. Start the tunnel and read its URL:
 
@@ -72,7 +86,7 @@ The quick-tunnel URL changes whenever the tunnel container restarts. When that h
 1. Change something visible, e.g. the title in `client/index.html`.
 2. `git commit -am "..." && git push`
 3. Jenkins starts a build within seconds (Stage View shows each stage).
-4. When it's green, refresh http://localhost:3000. The change is there, and Docker Hub has a new `<sha>` tag.
+4. When it's green, refresh the GUI at http://192.168.49.2:30080 (`minikube ip`, port 30080). The change is there, and Docker Hub has a new `<sha>` tag. The GUI's pods were replaced one by one, so the page never went down.
 
 ## Troubleshooting
 
