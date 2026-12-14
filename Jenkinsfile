@@ -22,6 +22,10 @@ pipeline {
         // Same project name as a manual `docker compose up` in the repo root,
         // so the deploy reuses the existing volumes and containers.
         COMPOSE_PROJECT_NAME = 'distributedobjstorage'
+        // A Docker client config private to this build: pulls are anonymous
+        // (a stale login in ~/.docker of the jenkins user can't break them),
+        // and the Docker Hub token never outlives the build.
+        DOCKER_CONFIG = "${WORKSPACE}/.docker"
         // Tests run in throwaway toolchain containers, so the Jenkins host
         // only needs Docker (no Go or Node install). Caches persist here.
         GO_IMAGE = 'golang:1.26-bookworm'
