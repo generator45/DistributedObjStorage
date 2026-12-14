@@ -1,0 +1,69 @@
+# ELK stack for the application's logs. Runs in Docker on the host, next to
+# minikube (it needs ~3 GB, more than the cluster can spare). Filebeat in the
+# cluster (k8s/logging/) ships pod logs to Logstash here.
+#
+#   cd elk && docker compose up -d     # or: cd ansible && ansible-playbook logging.yml
+#   Kibana:        http://localhost:5601   (dashboard "Distributed Object Store")
+#   Elasticsearch: http://localhost:9200
+#
+# Security is off for this local, single-user setup. Elasticsearch and Kibana
+# listen on localhost only, and Logstash only on the minikube network
+# (192.168.49.1), so nothing is reachable from the LAN.
+name: elk
+
+
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.7
+    container_name: elasticsearch
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms1g -Xmx1g
+    ports:
+      - "127.0.0.1:9200:9200"
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+    restart: unless-stopped
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:9.5.7
+    container_name: logstash
+    environment:
+      LS_JAVA_OPTS: -Xms512m -Xmx512m
+    ports:
+      # Beats input, reachable from minikube pods at 192.168.49.1:5044.
+      - "${LOGSTASH_BIND:-192.168.49.1}:5044:5044"
+    volumes:
+      - ./logstash/pipeline:/usr/share/logstash/pipeline:ro
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    restart: unless-stopped
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:9.5.7
+    container_name: kibana
+    environment:
+      ELASTICSEARCH_HOSTS: '["http://elasticsearch:9200"]'
+      TELEMETRY_OPTIN: "false"                      # no usage data sent to Elastic
+      SECURITY_SHOWINSECURECLUSTERWARNING: "false"  # security is off on purpose (local only)
+    ports:
+      - "127.0.0.1:5601:5601"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:5601/api/status | grep -q '\"level\":\"available\"' || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+    restart: unless-stopped
+
+volumes:
+  es-data:

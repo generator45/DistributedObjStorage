@@ -1,0 +1,34 @@
+{
+  "index_patterns": ["dos-logs-*"],
+  "priority": 200,
+  "template": {
+    "settings": { "number_of_shards": 1, "number_of_replicas": 0 },
+    "mappings": {
+      "dynamic_templates": [
+        { "strings_as_keywords": { "match_mapping_type": "string", "mapping": { "type": "keyword", "ignore_above": 1024 } } }
+      ],
+      "properties": {
+        "@timestamp": { "type": "date" },
+        "message": { "type": "text" },
+        "component": { "type": "keyword" },
+        "status_class": { "type": "keyword" },
+        "app": {
+          "properties": {
+            "level": { "type": "keyword" },
+            "msg": { "type": "keyword" },
+            "method": { "type": "keyword" },
+            "path": { "type": "keyword" },
+            "route": { "type": "keyword" },
+            "status": { "type": "integer" },
+            "bytes": { "type": "long" },
+            "duration_ms": { "type": "long" },
+            "object_id": { "type": "keyword" },
+            "worker_id": { "type": "keyword" },
+            "chunk_id": { "type": "keyword" },
+            "error": { "type": "text" }
+          }
+        }
+      }
+    }
+  }
+}

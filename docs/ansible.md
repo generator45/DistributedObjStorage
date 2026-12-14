@@ -7,14 +7,17 @@ ansible/
 ├── ansible.cfg                 inventory, roles path, YAML output
 ├── inventory.ini               [deploy] localhost (runs where Jenkins runs)
 ├── group_vars/all.yml          deploy_target, dockerhub_user, image_tag, kubectl
-├── deploy.yml                  the playbook: preflight → k8s_app | compose_app → smoke_test
+├── deploy.yml                  every build: preflight → k8s_app | compose_app → smoke_test
+├── logging.yml                 once: preflight → elk → log_shipping (see elk.md)
 └── roles/
     ├── preflight/              kubectl works and reaches the cluster; metrics-server present
     ├── k8s_app/                pin image tags, kubectl apply -k, wait for rollouts, verify tags
     │   ├── defaults/main.yml   namespace, rollout timeout, NodePort, component list
     │   └── templates/kustomization.yaml.j2   overlay that sets the build's image tags
     ├── compose_app/            alternative target: docker compose pull + up
-    └── smoke_test/             /healthz, GUI page, upload → download → compare → delete
+    ├── smoke_test/             /healthz, GUI page, upload → download → compare → delete
+    ├── elk/                    ELK containers, index template, Kibana dashboard import
+    └── log_shipping/           Filebeat DaemonSet, check that logs reach Elasticsearch
 ```
 
 ## What a deploy does

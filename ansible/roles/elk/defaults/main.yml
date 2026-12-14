@@ -1,0 +1,4 @@
+elk_dir: "{{ repo_root }}/elk"
+elasticsearch_url: http://localhost:9200
+kibana_url: http://localhost:5601
+elk_wait_retries: 60

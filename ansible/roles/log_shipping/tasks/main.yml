@@ -1,0 +1,29 @@
+- name: Deploy Filebeat to the cluster
+  ansible.builtin.command: >-
+    {{ kubectl }} apply -k {{ log_shipping_manifests }}
+  register: filebeat_apply
+  changed_when: filebeat_apply.stdout is search(' (created|configured)')
+
+- name: Wait for Filebeat on every node
+  ansible.builtin.command: >-
+    {{ kubectl }} -n logging rollout status daemonset/filebeat --timeout=180s
+  changed_when: false
+
+- name: Application logs reach Elasticsearch
+  ansible.builtin.uri:
+    url: "{{ elasticsearch_url }}/dos-logs-*/_count"
+    method: POST
+    body_format: json
+    body:
+      query:
+        range:
+          "@timestamp":
+            gte: now-10m
+  register: recent_logs
+  until: recent_logs.status == 200 and recent_logs.json.count > 0
+  retries: 24
+  delay: 5
+
+- name: Result
+  ansible.builtin.debug:
+    msg: "{{ recent_logs.json.count }} log lines from the last 10 minutes are in Elasticsearch"

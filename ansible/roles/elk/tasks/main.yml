@@ -1,0 +1,49 @@
+- name: Start Elasticsearch, Logstash and Kibana
+  ansible.builtin.command: docker compose up -d
+  args:
+    chdir: "{{ elk_dir }}"
+  register: elk_up
+  changed_when: elk_up.stderr is search('(Created|Recreated|Started)')
+
+- name: Wait for Elasticsearch
+  ansible.builtin.uri:
+    url: "{{ elasticsearch_url }}/_cluster/health?wait_for_status=yellow&timeout=5s"
+  register: es_health
+  until: es_health.status == 200
+  retries: "{{ elk_wait_retries }}"
+  delay: 5
+
+- name: Index template for dos-logs-* (keyword fields, numeric status/latency)
+  ansible.builtin.uri:
+    url: "{{ elasticsearch_url }}/_index_template/dos-logs"
+    method: PUT
+    body_format: json
+    body: "{{ lookup('ansible.builtin.file', elk_dir ~ '/index-template.json') | from_json }}"
+
+- name: Wait for Kibana
+  ansible.builtin.uri:
+    url: "{{ kibana_url }}/api/status"
+    return_content: true
+  register: kibana_status
+  until: kibana_status.status == 200 and (kibana_status.json.status.overall.level | default('')) == 'available'
+  retries: "{{ elk_wait_retries }}"
+  delay: 5
+
+- name: Import the data view, visualizations and dashboard
+  ansible.builtin.uri:
+    url: "{{ kibana_url }}/api/saved_objects/_import?overwrite=true"
+    method: POST
+    headers:
+      kbn-xsrf: "true"
+    body_format: form-multipart
+    body:
+      file:
+        filename: dashboard.ndjson
+        mime_type: application/ndjson
+        content: "{{ lookup('ansible.builtin.file', elk_dir ~ '/kibana/dashboard.ndjson') }}"
+  register: kibana_import
+  failed_when: not (kibana_import.json.success | default(false))
+
+- name: Kibana dashboard
+  ansible.builtin.debug:
+    msg: "{{ kibana_import.json.successCount }} objects imported: {{ kibana_url }}/app/dashboards#/view/dos-dashboard"

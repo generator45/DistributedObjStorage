@@ -1,0 +1,143 @@
+# Filebeat on every node: reads the log files of the pods in namespace "dos"
+# (autodiscover), adds Kubernetes metadata (pod, labels such as app=controller) and sends them
+# to Logstash, which runs next to minikube on the host (elk/).
+#   kubectl apply -k k8s/logging/
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: logging
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: filebeat
+  namespace: logging
+---
+# Autodiscover watches pods (and their namespace/node/replicaset) for metadata.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: filebeat
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "namespaces", "nodes"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: filebeat
+subjects:
+  - kind: ServiceAccount
+    name: filebeat
+    namespace: logging
+roleRef:
+  kind: ClusterRole
+  name: filebeat
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: filebeat-config
+  namespace: logging
+data:
+  filebeat.yml: |
+    # Autodiscover starts one input per container of a pod in namespace
+    # "dos", once the pod is known, so every line carries the pod's metadata
+    # (kubernetes.labels.app = controller / worker / client, pod name, ...).
+    filebeat.autodiscover:
+      providers:
+        - type: kubernetes
+          node: ${NODE_NAME}
+          namespace: dos
+          templates:
+            - config:
+                - type: filestream
+                  id: dos-${data.kubernetes.container.id}
+                  paths:
+                    - /var/log/containers/*-${data.kubernetes.container.id}.log
+                  prospector.scanner.symlinks: true
+                  parsers:
+                    - container: ~
+
+    processors:
+      - drop_fields:
+          fields: ["host", "kubernetes.node.labels", "kubernetes.namespace_labels"]
+          ignore_missing: true
+
+    output.logstash:
+      hosts: ["${LOGSTASH_HOST}"]
+
+    logging.level: warning
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: filebeat
+  namespace: logging
+  labels:
+    app: filebeat
+spec:
+  selector:
+    matchLabels:
+      app: filebeat
+  template:
+    metadata:
+      labels:
+        app: filebeat
+    spec:
+      serviceAccountName: filebeat
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: filebeat
+          image: docker.elastic.co/beats/filebeat:9.5.7
+          args: ["-c", "/etc/filebeat.yml", "-e"]
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            # Logstash on the host, seen from minikube's network.
+            - name: LOGSTASH_HOST
+              value: "192.168.49.1:5044"
+          securityContext:
+            runAsUser: 0 # to read the node's log files
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/filebeat.yml
+              subPath: filebeat.yml
+              readOnly: true
+            - name: data
+              mountPath: /usr/share/filebeat/data
+            - name: varlogcontainers
+              mountPath: /var/log/containers
+              readOnly: true
+            - name: varlogpods
+              mountPath: /var/log/pods
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: filebeat-config
+            defaultMode: 0640
+        # Remembers how far each file was read, across restarts.
+        - name: data
+          hostPath:
+            path: /var/lib/filebeat-data
+            type: DirectoryOrCreate
+        - name: varlogcontainers
+          hostPath:
+            path: /var/log/containers
+        - name: varlogpods
+          hostPath:
+            path: /var/log/pods

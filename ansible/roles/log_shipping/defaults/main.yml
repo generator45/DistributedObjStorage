@@ -1,0 +1,2 @@
+log_shipping_manifests: "{{ repo_root }}/k8s/logging"
+elasticsearch_url: http://localhost:9200

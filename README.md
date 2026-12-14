@@ -50,7 +50,7 @@ scripts/images.sh build      # build all three, tagged with the git SHA and :lat
 scripts/images.sh push       # build and push both tags to Docker Hub
 ```
 
-Jenkins does the same on every push to GitHub (test → build → push → deploy); see [docs/ci-jenkins.md](docs/ci-jenkins.md). To run the stack on Kubernetes (minikube), see [docs/kubernetes.md](docs/kubernetes.md); Jenkins deploys there with Ansible roles, see [docs/ansible.md](docs/ansible.md).
+Jenkins does the same on every push to GitHub (test → build → push → deploy); see [docs/ci-jenkins.md](docs/ci-jenkins.md). To run the stack on Kubernetes (minikube), see [docs/kubernetes.md](docs/kubernetes.md); Jenkins deploys there with Ansible roles, see [docs/ansible.md](docs/ansible.md). Logs go to ELK with a Kibana dashboard, see [docs/elk.md](docs/elk.md).
 
 ### Demo: metadata
 

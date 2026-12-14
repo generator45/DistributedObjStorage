@@ -1,0 +1,15 @@
+# Logging stack, set up once (not on every build):
+#   ELK (Elasticsearch, Logstash, Kibana) in Docker on this host, the index
+#   template and Kibana dashboard, and Filebeat in the cluster shipping the
+#   application's pod logs to Logstash.
+#
+#   cd ansible && ansible-playbook logging.yml
+- name: Logging (ELK + Filebeat)
+  hosts: deploy
+  gather_facts: false
+  vars:
+    deploy_target: k8s
+  roles:
+    - role: preflight
+    - role: elk
+    - role: log_shipping
