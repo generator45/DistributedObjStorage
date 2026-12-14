@@ -27,7 +27,7 @@ metadata:
     app: worker
 spec:
   serviceName: worker
-  replicas: 4
+  # replicas: managed by the HPA (hpa.yaml)
   podManagementPolicy: Parallel
   updateStrategy:
     type: RollingUpdate

@@ -1,0 +1,62 @@
+# Horizontal Pod Autoscalers (need metrics-server: `minikube addons enable
+# metrics-server`). They own the replica counts, which is why worker.yaml and
+# client.yaml don't set `replicas`.
+#
+# Workers: CPU-based, 3..8 pods. Scale-up is fast. Scale-down removes one pod
+# at a time, at most every 90 s: a removed worker is declared dead after 30 s
+# and the recovery job then re-creates its chunk copies on the others, so two
+# copies of a chunk are never removed together.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: worker
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: StatefulSet
+    name: worker
+  minReplicas: 3
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60 # % of the pod's CPU request
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - type: Pods
+          value: 2
+          periodSeconds: 30
+    scaleDown:
+      stabilizationWindowSeconds: 120
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 90
+---
+# GUI (stateless nginx): 2..5 pods.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: client
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: client
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 120

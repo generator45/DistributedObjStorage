@@ -10,13 +10,14 @@ resources:
   - controller.yaml
   - worker.yaml
   - client.yaml
+  - hpa.yaml
 labels:
   - pairs:
       app.kubernetes.io/part-of: distributed-object-store
 images:
   - name: jayeshpandit/dos-controller
-    newTag: 178299d
+    newTag: 96fb8a1
   - name: jayeshpandit/dos-worker
-    newTag: 178299d
+    newTag: 96fb8a1
   - name: jayeshpandit/dos-client
-    newTag: 178299d
+    newTag: 96fb8a1
