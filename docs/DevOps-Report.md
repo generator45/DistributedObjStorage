@@ -2,6 +2,8 @@
 
 **CSE 816: Software Production Engineering, final project**
 
+**Jayesh Pandit** (IMT2023111) · **Sahas Sangal** (IMT2023556)
+
 Repository: https://github.com/generator45/DistributedObjStorage · Images: https://hub.docker.com/u/jayeshpandit
 
 ## 1. Overview
