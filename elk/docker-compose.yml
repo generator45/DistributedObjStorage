@@ -6,6 +6,11 @@
 #   Kibana:        http://localhost:5601   (dashboard "Distributed Object Store")
 #   Elasticsearch: http://localhost:9200
 #
+# Memory: every container has a hard limit (about 3.9 GB in total at most,
+# ~2.5 GB in practice) so the stack can't starve the machine. They don't start
+# at boot (restart: "no"); scripts/demo-up.sh starts them when needed and
+# scripts/demo-down.sh stops them.
+#
 # Security is off for this local, single-user setup. Elasticsearch and Kibana
 # listen on localhost only, and Logstash only on the minikube network
 # (192.168.49.1), so nothing is reachable from the LAN.
@@ -19,7 +24,7 @@ services:
     environment:
       discovery.type: single-node
       xpack.security.enabled: "false"
-      ES_JAVA_OPTS: -Xms1g -Xmx1g
+      ES_JAVA_OPTS: -Xms768m -Xmx768m   # plenty for a few MB of logs a day
     ports:
       - "127.0.0.1:9200:9200"
     volumes:
@@ -29,13 +34,15 @@ services:
       interval: 10s
       timeout: 10s
       retries: 30
-    restart: unless-stopped
+    mem_limit: 1800m
+    restart: "no"
 
   logstash:
     image: docker.elastic.co/logstash/logstash:9.5.7
     container_name: logstash
     environment:
-      LS_JAVA_OPTS: -Xms512m -Xmx512m
+      LS_JAVA_OPTS: -Xms384m -Xmx384m
+      PIPELINE_WORKERS: "1"   # one pipeline thread is enough for this volume
     ports:
       # Beats input, reachable from minikube pods at 192.168.49.1:5044.
       - "${LOGSTASH_BIND:-192.168.49.1}:5044:5044"
@@ -44,7 +51,8 @@ services:
     depends_on:
       elasticsearch:
         condition: service_healthy
-    restart: unless-stopped
+    mem_limit: 900m
+    restart: "no"
 
   kibana:
     image: docker.elastic.co/kibana/kibana:9.5.7
@@ -53,6 +61,7 @@ services:
       ELASTICSEARCH_HOSTS: '["http://elasticsearch:9200"]'
       TELEMETRY_OPTIN: "false"                      # no usage data sent to Elastic
       SECURITY_SHOWINSECURECLUSTERWARNING: "false"  # security is off on purpose (local only)
+      NODE_OPTIONS: --max-old-space-size=700        # cap Kibana's Node.js heap
     ports:
       - "127.0.0.1:5601:5601"
     depends_on:
@@ -63,7 +72,8 @@ services:
       interval: 10s
       timeout: 10s
       retries: 30
-    restart: unless-stopped
+    mem_limit: 1200m
+    restart: "no"
 
 volumes:
   es-data:

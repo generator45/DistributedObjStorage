@@ -12,22 +12,33 @@ Keep five windows open:
 | Browser tab 4 | Docker Hub: https://hub.docker.com/r/jayeshpandit/dos-client/tags |
 | Terminal | in the repo root, plus a second terminal for `watch` commands |
 
-## 0. Before the demo (5 min before)
+## 0. Before the demo (about 5 min before)
+
+After a reboot, minikube is stopped, Vault is sealed, ELK is off (on purpose, to save memory), and the webhook tunnel has a new URL. One command fixes all of it:
 
 ```sh
-scripts/demo-preflight.sh
+scripts/demo-up.sh
 ```
 
-Everything must show ✓. The usual fixes after a reboot:
+It does the following, in a memory-safe order:
+1. Starts minikube and waits for the app's pods.
+2. Unseals Vault.
+3. Starts ELK and Filebeat.
+4. Starts the tunnel and prints the webhook URL. If it says **NEW tunnel URL**, paste it into GitHub → Settings → Webhooks → Payload URL.
+5. Runs `scripts/demo-preflight.sh`. Everything must show ✓.
 
-| ✗ | Fix |
-|---|---|
-| minikube | `minikube start` |
-| Vault unsealed | `cd ansible && ansible-playbook vault.yml` (press Enter at the prompt) |
-| ELK | `cd ansible && ansible-playbook logging.yml` |
-| Webhook tunnel | `cd jenkins && docker compose up -d --force-recreate`, then paste the printed URL + `/github-webhook/` into GitHub → Settings → Webhooks |
+It stops before starting minikube or ELK if the machine doesn't have enough free memory. If that happens, close browser tabs or other apps and run it again.
 
 Also upload one file in the GUI, so there's an object to show.
+
+**Memory.** Everything has a hard limit, so the demo can't use up the machine's RAM:
+- minikube: 4 GB cap. All app pods, the load test and autoscaling happen inside it.
+- ELK: 3.9 GB cap.
+- In practice about 1.7 GB + 2.5 GB; measured: 7.6 GB still free with everything up.
+
+Close tabs you don't need, since the browser is the other big user.
+
+**After the demo:** `scripts/demo-down.sh` stops minikube, ELK and the tunnel, freeing about 5–6 GB. No data is lost.
 
 ## 1. The system (1 min)
 

@@ -139,7 +139,7 @@ The **Kibana dashboard** is generated as code ([elk/kibana/build_dashboard.py](.
 
 A worker failure is visible on the dashboard within one refresh: the "declared dead" event, then recovery, then the new pod registering.
 
-ELK (3–4 GB) runs in Docker next to minikube, because the minikube VM (4 GB) can't hold it alongside the app.
+ELK runs in Docker next to minikube, because the minikube VM (4 GB) can't hold it alongside the app. Each ELK container has a hard memory limit (3.9 GB in total, about 2.5 GB used), and ELK is started for demos by `scripts/demo-up.sh`, not at boot.
 
 ## 7. Secrets management (Vault)
 
