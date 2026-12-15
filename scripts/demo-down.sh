@@ -4,6 +4,7 @@
 # Start again with scripts/demo-up.sh.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+export PATH="$HOME/.local/bin:/snap/bin:/usr/local/bin:$PATH"
 echo "==> stopping ELK";     (cd elk && docker compose stop)
 echo "==> stopping minikube"; minikube stop
 echo "==> stopping the webhook tunnel"; (cd jenkins && docker compose stop)

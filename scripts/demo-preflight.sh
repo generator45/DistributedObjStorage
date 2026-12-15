@@ -4,7 +4,9 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 export VAULT_ADDR=http://127.0.0.1:8200
-PATH=/snap/bin:$PATH
+# minikube is in ~/.local/bin and kubectl in /snap/bin; a plain `bash` run
+# (not your zsh) may not have them on PATH.
+export PATH="$HOME/.local/bin:/snap/bin:/usr/local/bin:$PATH"
 
 ok=0; bad=0
 pass() { printf '  \033[32m✓\033[0m %s\n' "$1"; ok=$((ok+1)); }

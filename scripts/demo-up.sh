@@ -11,7 +11,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export VAULT_ADDR=http://127.0.0.1:8200
-PATH=/snap/bin:$PATH
+# minikube is in ~/.local/bin and kubectl in /snap/bin; a plain `bash` run
+# (not your zsh) may not have them on PATH.
+export PATH="$HOME/.local/bin:/snap/bin:/usr/local/bin:$PATH"
 
 free_mb() { awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo; }
 need() { # need <MB> <what>
