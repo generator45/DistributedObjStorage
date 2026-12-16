@@ -25,6 +25,7 @@ It does the following, in a memory-safe order:
 2. Unseals Vault.
 3. Starts ELK and Filebeat.
 4. Starts the tunnel and prints the webhook URL. If it says **NEW tunnel URL**, paste it into GitHub → Settings → Webhooks → Payload URL.
+   To see the current URL and whether it works at any time: `scripts/webhook-url.sh`.
    If the free tunnel is down or the URL is stale, pushes **still build**: Jenkins also polls GitHub every minute. The webhook only makes the build start instantly instead of within about a minute.
 5. Runs `scripts/demo-preflight.sh`. Everything must show ✓.
 
