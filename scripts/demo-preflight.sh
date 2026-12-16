@@ -19,12 +19,15 @@ check "Jenkins at http://localhost:8081" "curl -sf -o /dev/null http://localhost
 check "Vault running" "systemctl is-active --quiet vault" "sudo systemctl start vault"
 check "Vault unsealed" "vault status" "cd ansible && ansible-playbook vault.yml   (press Enter at the token prompt)"
 
-url=$(docker logs jenkins-tunnel 2>&1 | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1)
-if [[ -n "$url" ]] && curl -sf -m 10 -o /dev/null "$url/login"; then
+. scripts/tunnel-lib.sh
+url=$(tunnel_url)
+if tunnel_ok "$url"; then
   pass "Webhook tunnel: $url"
   echo "      GitHub webhook Payload URL must be: $url/github-webhook/"
 else
-  fail "Webhook tunnel" "cd jenkins && docker compose up -d --force-recreate, then put the new URL into the GitHub webhook"
+  # Not counted as a failure: Jenkins also polls GitHub every minute.
+  printf '  \033[33m!\033[0m %s\n      %s\n' "Webhook tunnel unreachable: pushes still build, via Jenkins polling (within ~1 min)" \
+    "to get instant builds back: scripts/demo-up.sh (starts a fresh tunnel), then update the GitHub webhook URL"
 fi
 
 echo "Kubernetes"

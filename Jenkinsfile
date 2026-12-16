@@ -6,7 +6,12 @@ pipeline {
     agent any
 
     triggers {
+        // Primary: GitHub webhook ("GitHub hook trigger for GITScm polling").
         githubPush()
+        // Fallback: if the webhook can't reach Jenkins (the free tunnel is
+        // down), Jenkins checks GitHub for new commits every minute. When the
+        // webhook already built a commit, the poll finds nothing new.
+        pollSCM('* * * * *')
     }
 
     parameters {

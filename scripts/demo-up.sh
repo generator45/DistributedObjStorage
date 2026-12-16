@@ -44,6 +44,11 @@ echo "   waiting for the application pods..."
 for r in deployment/controller statefulset/worker deployment/client; do
   kubectl -n dos rollout status "$r" --timeout=300s
 done
+echo "   waiting for metrics-server (autoscaling needs it)..."
+for _ in $(seq 1 60); do
+  kubectl top nodes >/dev/null 2>&1 && { echo "   metrics-server ready"; break; }
+  sleep 3
+done
 
 step "Vault (unseal after a reboot)"
 if vault status >/dev/null 2>&1; then
@@ -60,12 +65,26 @@ fi
 (cd ansible && ansible-playbook logging.yml | grep -E "msg:|PLAY RECAP|localhost +:" || true)
 
 step "GitHub webhook tunnel"
+. scripts/tunnel-lib.sh
 (cd jenkins && docker compose up -d >/dev/null 2>&1)
-url=""
-for _ in $(seq 1 20); do
-  url=$(docker logs jenkins-tunnel 2>&1 | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1)
-  [[ -n "$url" ]] && break; sleep 2
-done
+url=$(tunnel_url)
+# A quick tunnel can expire while its container keeps running ("Tunnel not
+# found"); then the URL leads nowhere. Test it, and start a fresh one if dead.
+if ! tunnel_ok "$url"; then
+  echo "   tunnel is dead or new; starting a fresh one..."
+  (cd jenkins && docker compose up -d --force-recreate >/dev/null 2>&1)
+  url=""
+  for _ in $(seq 1 30); do
+    url=$(tunnel_url)
+    tunnel_ok "$url" && break
+    sleep 3
+  done
+fi
+if ! tunnel_ok "$url"; then
+  echo "   ! Cloudflare's free tunnel isn't reachable yet (its DNS can lag or fail)."
+  echo "     Pushes still build: Jenkins polls GitHub every minute. Re-run this script"
+  echo "     later for instant webhook builds, then update the webhook URL."
+fi
 last_file=$HOME/.cache/dos-tunnel-url
 mkdir -p "$(dirname "$last_file")"
 if [[ "$url" != "$(cat "$last_file" 2>/dev/null)" ]]; then
