@@ -30,7 +30,7 @@ export function App() {
             <i />
             <i />
           </span>
-          <span>Distributed Object Store v3</span>
+          <span>Distributed Object Store</span>
         </div>
         <nav className="tabs" aria-label="Pages">
           <a href="#/objects" className={tab === "objects" ? "is-on" : ""}>
